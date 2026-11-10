@@ -14,7 +14,232 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      trade_executions: {
+        Row: {
+          created_at: string
+          executed_at: string
+          exit_reason: string | null
+          fees: number
+          id: string
+          kind: string
+          notes: string | null
+          price: number
+          quantity: number
+          trade_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          executed_at?: string
+          exit_reason?: string | null
+          fees?: number
+          id?: string
+          kind: string
+          notes?: string | null
+          price: number
+          quantity: number
+          trade_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          executed_at?: string
+          exit_reason?: string | null
+          fees?: number
+          id?: string
+          kind?: string
+          notes?: string | null
+          price?: number
+          quantity?: number
+          trade_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trade_executions_trade_id_fkey"
+            columns: ["trade_id"]
+            isOneToOne: false
+            referencedRelation: "trades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trades: {
+        Row: {
+          broker_name: string | null
+          capital_allocated: number | null
+          contract_multiplier: number
+          created_at: string
+          entry_at: string
+          exchange: string
+          exit_at: string | null
+          id: string
+          instrument_name: string | null
+          leverage: number | null
+          lot_size: number
+          notes: string | null
+          product: string
+          segment: string
+          side: string
+          status: string
+          stop_loss: number | null
+          strategy: string | null
+          symbol: string
+          target_price: number | null
+          trade_code: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          broker_name?: string | null
+          capital_allocated?: number | null
+          contract_multiplier?: number
+          created_at?: string
+          entry_at?: string
+          exchange?: string
+          exit_at?: string | null
+          id?: string
+          instrument_name?: string | null
+          leverage?: number | null
+          lot_size?: number
+          notes?: string | null
+          product?: string
+          segment: string
+          side: string
+          status?: string
+          stop_loss?: number | null
+          strategy?: string | null
+          symbol: string
+          target_price?: number | null
+          trade_code: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          broker_name?: string | null
+          capital_allocated?: number | null
+          contract_multiplier?: number
+          created_at?: string
+          entry_at?: string
+          exchange?: string
+          exit_at?: string | null
+          id?: string
+          instrument_name?: string | null
+          leverage?: number | null
+          lot_size?: number
+          notes?: string | null
+          product?: string
+          segment?: string
+          side?: string
+          status?: string
+          stop_loss?: number | null
+          strategy?: string | null
+          symbol?: string
+          target_price?: number | null
+          trade_code?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      trading_journals: {
+        Row: {
+          created_at: string
+          emotional_state: string | null
+          entry_mistakes: string | null
+          entry_reasoning: string | null
+          exit_mistakes: string | null
+          id: string
+          lessons: string | null
+          market_conditions: string | null
+          setup_quality: number | null
+          strategy_note: string | null
+          tags: string | null
+          timeframe: string | null
+          trade_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          emotional_state?: string | null
+          entry_mistakes?: string | null
+          entry_reasoning?: string | null
+          exit_mistakes?: string | null
+          id?: string
+          lessons?: string | null
+          market_conditions?: string | null
+          setup_quality?: number | null
+          strategy_note?: string | null
+          tags?: string | null
+          timeframe?: string | null
+          trade_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          emotional_state?: string | null
+          entry_mistakes?: string | null
+          entry_reasoning?: string | null
+          exit_mistakes?: string | null
+          id?: string
+          lessons?: string | null
+          market_conditions?: string | null
+          setup_quality?: number | null
+          strategy_note?: string | null
+          tags?: string | null
+          timeframe?: string | null
+          trade_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trading_journals_trade_id_fkey"
+            columns: ["trade_id"]
+            isOneToOne: false
+            referencedRelation: "trades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trading_risk_settings: {
+        Row: {
+          created_at: string
+          id: string
+          max_daily_loss: number | null
+          max_portfolio_risk_percent: number | null
+          max_risk_percent: number
+          max_trade_risk: number | null
+          starting_capital: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          max_daily_loss?: number | null
+          max_portfolio_risk_percent?: number | null
+          max_risk_percent?: number
+          max_trade_risk?: number | null
+          starting_capital?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          max_daily_loss?: number | null
+          max_portfolio_risk_percent?: number | null
+          max_risk_percent?: number
+          max_trade_risk?: number | null
+          starting_capital?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
