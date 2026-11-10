@@ -245,7 +245,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      create_trade_with_entry: {
+        Args: {
+          p_fees?: number
+          p_price: number
+          p_quantity: number
+          p_trade: Json
+        }
+        Returns: string
+      }
+      record_trade_exit: {
+        Args: {
+          p_executed_at?: string
+          p_exit_reason?: string
+          p_fees?: number
+          p_price: number
+          p_quantity: number
+          p_trade_id: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never
