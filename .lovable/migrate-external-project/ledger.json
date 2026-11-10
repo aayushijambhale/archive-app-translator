@@ -1,0 +1,19 @@
+{
+  "source": "code-archive",
+  "capabilities": [
+    {"capability":"application code","source":"Trading_book.zip and supplied feature brief","outcome":"recreate in Lovable TanStack Start","status":"in_progress","next_action":"Implement usable trade journal, risk calculator, dashboard and analytics in Lovable Cloud."},
+    {"capability":"schema","source":"No schema found in archive; source includes SQLAlchemy models only","outcome":"migrate","status":"in_progress","next_action":"Create a minimal authenticated trades and journals schema in Lovable Cloud; expand when feature modules are migrated."},
+    {"capability":"records","source":"No record exports found","outcome":"pending","status":"pending","next_action":"Request sanitized CSV or JSON exports of existing trade, execution, journal and user records after preview."},
+    {"capability":"auth identities","source":"No user export found","outcome":"migrate","status":"pending","next_action":"Request source user identity export (emails and original IDs); implement Cloud auth sign-in for new access."},
+    {"capability":"authorization","source":"Source models indicate user-owned records; no RLS or policies included","outcome":"recreate","status":"in_progress","next_action":"Protect records with per-user Cloud row policies and authenticated app flows."},
+    {"capability":"uploaded file bytes","source":"No file uploads or storage data found","outcome":"not_detected","status":"not_applicable","next_action":"None detected."},
+    {"capability":"external providers","source":"Brief names possible brokers, exchanges, market-data services, S3; no connected providers or provider code found","outcome":"preserve_if_present","status":"not_detected","next_action":"Do not claim integrations are connected; retain read-only broker architecture as pending."},
+    {"capability":"public endpoints","source":"No API routes or FastAPI entrypoint in archive listing","outcome":"recreate_if_required","status":"not_detected","next_action":"None detected."},
+    {"capability":"callbacks","source":"No OAuth callbacks or webhooks detected","outcome":"not_detected","status":"not_applicable","next_action":"None detected."},
+    {"capability":"webhooks","source":"No webhook implementation detected","outcome":"not_detected","status":"not_applicable","next_action":"None detected."},
+    {"capability":"schedules","source":"No schedule implementation detected","outcome":"not_detected","status":"not_applicable","next_action":"None detected."},
+    {"capability":"secrets","source":".env.example contains names only; no secret values collected","outcome":"preserve_if_needed","status":"not_detected","next_action":"No provider credentials needed for journal preview."},
+    {"capability":"cutover","source":"Source application was not found deployed or connected","outcome":"pending","status":"pending","next_action":"Review source provider and user data export before any production cutover."},
+    {"capability":"verification","source":"Target app was blank template before migration","outcome":"recreate_and_verify","status":"in_progress","next_action":"Test build, calculations, and create/read/update/delete flow."}
+  ]
+}
