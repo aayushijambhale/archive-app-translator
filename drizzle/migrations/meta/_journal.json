@@ -15,6 +15,13 @@
       "when": 1794285378963,
       "tag": "0001_trade_execution_workflows",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794417519288,
+      "tag": "0002_trading_change_history",
+      "breakpoints": true
     }
   ]
 }
