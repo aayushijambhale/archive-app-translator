@@ -205,6 +205,182 @@ export function summarizeTrades(trades: TradeRecord[]) {
   };
 }
 
+export type AdvancedCalculatorId =
+  | "risk-reward"
+  | "break-even"
+  | "leverage"
+  | "compounding"
+  | "profit-target"
+  | "trailing-stop"
+  | "options-pnl"
+  | "futures-pnl"
+  | "crypto-liquidation"
+  | "portfolio-risk"
+  | "drawdown";
+
+export type CalculatorResult = { label: string; value: number; format: "currency" | "number" | "percent" | "ratio" };
+
+function positive(value: number, label: string) {
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${label} must be greater than zero.`);
+  return value;
+}
+
+function nonNegative(value: number, label: string) {
+  if (!Number.isFinite(value) || value < 0) throw new Error(`${label} cannot be negative.`);
+  return value;
+}
+
+function getNumber(values: Record<string, string>, name: string) {
+  const raw = values[name]?.trim();
+  if (!raw) throw new Error("Complete the required inputs to see a result.");
+  const result = Number(raw);
+  if (!Number.isFinite(result)) throw new Error("Enter valid numbers for every input.");
+  return result;
+}
+
+export function calculateAdvanced(
+  calculator: AdvancedCalculatorId,
+  values: Record<string, string>,
+): { results: CalculatorResult[]; disclaimer?: string } {
+  const side = values.side === "sell" ? -1 : 1;
+  const multiplier = positive(Number(values.multiplier || 1), "Contract multiplier");
+  switch (calculator) {
+    case "risk-reward": {
+      const entry = positive(getNumber(values, "entry"), "Entry price");
+      const stop = positive(getNumber(values, "stop"), "Stop loss");
+      const target = positive(getNumber(values, "target"), "Target price");
+      const quantity = positive(getNumber(values, "quantity"), "Quantity");
+      const capital = values.capital ? positive(getNumber(values, "capital"), "Capital") : null;
+      const loss = Math.abs(entry - stop) * quantity * multiplier;
+      const gain = side * (target - entry) * quantity * multiplier;
+      return {
+        results: [
+          { label: "Potential loss", value: roundMoney(loss), format: "currency" },
+          { label: "Potential profit", value: roundMoney(gain), format: "currency" },
+          { label: "Reward / risk", value: loss ? gain / loss : 0, format: "ratio" },
+          ...(capital ? [{ label: "Risk of capital", value: (loss / capital) * 100, format: "percent" as const }] : []),
+        ],
+      };
+    }
+    case "break-even": {
+      const entry = positive(getNumber(values, "entry"), "Entry price");
+      const quantity = positive(getNumber(values, "quantity"), "Quantity");
+      const fees = nonNegative(Number(values.fees || 0), "Fees");
+      const feePerUnit = fees / (quantity * multiplier);
+      return { results: [
+        { label: "Break-even price", value: entry + side * feePerUnit, format: "currency" },
+        { label: "Fees per unit", value: feePerUnit, format: "currency" },
+      ], disclaimer: "Estimated from the fees entered; it is not a broker contract note." };
+    }
+    case "leverage": {
+      const notional = positive(getNumber(values, "price"), "Price") * positive(getNumber(values, "quantity"), "Quantity") * multiplier;
+      const leverage = positive(getNumber(values, "leverage"), "Leverage");
+      return { results: [
+        { label: "Notional exposure", value: notional, format: "currency" },
+        { label: "Initial margin estimate", value: notional / leverage, format: "currency" },
+        { label: "Margin / notional", value: 100 / leverage, format: "percent" },
+      ], disclaimer: "Margin is an estimate from your leverage input, not a broker requirement." };
+    }
+    case "compounding": {
+      const capital = positive(getNumber(values, "capital"), "Starting capital");
+      const rate = getNumber(values, "rate_percent");
+      const periods = getNumber(values, "periods");
+      if (rate <= -100) throw new Error("Rate must be greater than −100%.");
+      if (periods < 0 || !Number.isInteger(periods) || periods > 10000) throw new Error("Periods must be a whole number from 0 to 10,000.");
+      const ending = capital * (1 + rate / 100) ** periods;
+      if (!Number.isFinite(ending)) throw new Error("These inputs produce a result that is too large.");
+      return { results: [
+        { label: "Ending capital", value: ending, format: "currency" },
+        { label: "Projected change", value: ending - capital, format: "currency" },
+      ], disclaimer: "Illustration at a constant rate per period; trading results are not constant or guaranteed." };
+    }
+    case "profit-target": {
+      const entry = positive(getNumber(values, "entry"), "Entry price");
+      const stop = positive(getNumber(values, "stop"), "Stop loss");
+      const multiple = positive(getNumber(values, "reward_multiple"), "Reward multiple");
+      const distance = Math.abs(entry - stop);
+      if (distance === 0) throw new Error("Stop loss cannot equal the entry price.");
+      return { results: [
+        { label: "Target price", value: entry + side * multiple * distance, format: "currency" },
+        { label: "Risk per unit", value: distance * multiplier, format: "currency" },
+      ] };
+    }
+    case "trailing-stop": {
+      const price = positive(getNumber(values, "price"), "Latest price");
+      const distance = positive(getNumber(values, "distance"), "Trail distance");
+      const current = values.current_stop?.trim() ? positive(getNumber(values, "current_stop"), "Current stop") : null;
+      const candidate = side > 0 ? price - distance : price + distance;
+      if (candidate <= 0) throw new Error("Trail distance produces a non-positive stop.");
+      const next = current == null ? candidate : side > 0 ? Math.max(current, candidate) : Math.min(current, candidate);
+      return { results: [
+        { label: "Adjusted stop", value: next, format: "currency" },
+        { label: "Stop moved", value: current == null || current !== next ? 1 : 0, format: "number" },
+      ], disclaimer: "Uses the price you entered; a long stop only rises and a short stop only falls." };
+    }
+    case "options-pnl": {
+      const strike = positive(getNumber(values, "strike"), "Strike");
+      const premium = nonNegative(getNumber(values, "premium"), "Premium");
+      const underlying = positive(getNumber(values, "underlying"), "Underlying price");
+      const quantity = positive(getNumber(values, "quantity"), "Quantity");
+      const intrinsic = values.option_type === "PE" ? Math.max(strike - underlying, 0) : Math.max(underlying - strike, 0);
+      const payoff = side * (intrinsic - premium) * quantity * multiplier;
+      return { results: [
+        { label: "Expiry intrinsic value", value: intrinsic, format: "currency" },
+        { label: "Expiry payoff", value: payoff, format: "currency" },
+        ...(side > 0 ? [{ label: "Maximum premium risk", value: premium * quantity * multiplier, format: "currency" as const }] : []),
+      ], disclaimer: "Expiry payoff from intrinsic value only; excludes volatility, time value, fees, and early exercise." };
+    }
+    case "futures-pnl": {
+      const entry = positive(getNumber(values, "entry"), "Entry price");
+      const exit = positive(getNumber(values, "exit"), "Exit price");
+      const quantity = positive(getNumber(values, "quantity"), "Quantity");
+      const fees = nonNegative(Number(values.fees || 0), "Fees");
+      const gross = side * (exit - entry) * quantity * multiplier;
+      return { results: [
+        { label: "Gross P&L", value: gross, format: "currency" },
+        { label: "Net P&L", value: gross - fees, format: "currency" },
+      ] };
+    }
+    case "crypto-liquidation": {
+      const entry = positive(getNumber(values, "entry"), "Entry price");
+      const leverage = positive(getNumber(values, "leverage"), "Leverage");
+      const maintenance = getNumber(values, "maintenance_margin_percent") / 100;
+      if (maintenance < 0 || maintenance >= 1) throw new Error("Maintenance margin must be from 0% to less than 100%.");
+      const buffer = 1 / leverage - maintenance;
+      if (buffer <= 0) throw new Error("These inputs leave no estimated liquidation buffer.");
+      const inverse = values.margin_mode === "inverse";
+      const price = inverse ? (side > 0 ? entry / (1 + buffer) : entry / (1 - buffer)) : entry * (side > 0 ? 1 - buffer : 1 + buffer);
+      if (!Number.isFinite(price) || price <= 0) throw new Error("These inputs produce a non-positive estimate.");
+      return { results: [{ label: "Liquidation price estimate", value: price, format: "currency" }], disclaimer: "Simplified isolated-margin estimate only. Exchange maintenance tiers, fees, funding, and margin mode can change liquidation price." };
+    }
+    case "portfolio-risk": {
+      const capital = positive(getNumber(values, "capital"), "Capital");
+      const openRisk = nonNegative(getNumber(values, "open_risk"), "Open risk");
+      return { results: [
+        { label: "Open risk", value: openRisk, format: "currency" },
+        { label: "Risk / capital", value: (openRisk / capital) * 100, format: "percent" },
+      ] };
+    }
+    case "drawdown": {
+      const points = (values.equity_points ?? "").split(",").map((part) => Number(part.trim()));
+      if (points.length < 2 || points.some((point) => !Number.isFinite(point) || point < 0)) throw new Error("Enter at least two non-negative equity values separated by commas.");
+      let peak = points[0] ?? 0;
+      let maxDrawdown = 0;
+      let maxPercent = 0;
+      for (const point of points) {
+        peak = Math.max(peak, point);
+        const drawdown = peak - point;
+        maxDrawdown = Math.max(maxDrawdown, drawdown);
+        if (peak > 0) maxPercent = Math.max(maxPercent, (drawdown / peak) * 100);
+      }
+      return { results: [
+        { label: "Maximum drawdown", value: maxDrawdown, format: "currency" },
+        { label: "Maximum drawdown %", value: maxPercent, format: "percent" },
+      ] };
+    }
+  }
+}
+
 export function formatCurrency(value: number | null | undefined, currency = "INR") {
   if (value == null || !Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("en-IN", {
