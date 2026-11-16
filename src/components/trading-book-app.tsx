@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { TradingCalculators } from "@/components/trading-calculators";
 import {
   Dialog,
   DialogContent,
@@ -62,10 +63,12 @@ import {
 import { toast } from "sonner";
 import {
   calculatePositionSize,
+  calculateAdvanced,
   calculateTrade,
   formatCurrency,
   segmentLabel,
   summarizeTrades,
+  type AdvancedCalculatorId,
   type JournalRecord,
   type TradeRecord,
   type TradeSegment,
