@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatCurrency, type AdvancedCalculatorId } from "@/lib/trading";
-import { Activity, ArrowDownRight, CircleHelp, Clock3, TrendingDown, TrendingUp } from "lucide-react";
+import { Activity, ArrowDownRight, CircleHelp } from "lucide-react";
+import { calculateAdvanced } from "@/lib/trading";
 
 type CalculatorDefinition = {
   id: AdvancedCalculatorId;
@@ -32,16 +33,16 @@ export function TradingCalculators({ defaults }: { defaults: Partial<Record<stri
   const [values, setValues] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState(false);
   const definition = definitions.find((item) => item.id === selected) ?? definitions[0];
-  const initialValues = useMemo(() => ({ ...defaults, ...(definition.fields.reduce<Record<string, string>>((result, field) => {
+  const initialValues = { ...defaults, ...(definition.fields.reduce<Record<string, string>>((result, field) => {
     if (field.defaultValue) result[field.name] = field.defaultValue;
     return result;
-  }, {})) }), [defaults, definition]);
+  }, {})) };
   const currentValues = { ...initialValues, ...values };
-  let result: ReturnType<typeof import("@/lib/trading").calculateAdvanced> | null = null;
+  let result: ReturnType<typeof calculateAdvanced> | null = null;
   let error = "";
   if (touched) {
     try {
-      result = calculate(selected, currentValues);
+      result = calculateAdvanced(selected, currentValues);
     } catch (reason) {
       error = reason instanceof Error ? reason.message : "Check your values.";
     }
@@ -63,10 +64,6 @@ export function TradingCalculators({ defaults }: { defaults: Partial<Record<stri
       </section>
     </div>
   );
-}
-
-function calculate(id: AdvancedCalculatorId, values: Record<string, string>) {
-  return import("@/lib/trading").then ? undefined : undefined;
 }
 
 function formatResult(value: number, format: "currency" | "number" | "percent" | "ratio") {
