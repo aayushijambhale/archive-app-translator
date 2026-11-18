@@ -74,7 +74,7 @@ import {
   type TradeSegment,
 } from "@/lib/trading";
 
-type Screen = "overview" | "trades" | "journal" | "analytics" | "risk" | "settings";
+type Screen = "overview" | "trades" | "journal" | "analytics" | "risk" | "calculators" | "settings";
 type UserIdentity = { id: string; email?: string };
 
 const NAV_ITEMS: { id: Screen; label: string; icon: typeof LayoutDashboard }[] = [
@@ -83,6 +83,7 @@ const NAV_ITEMS: { id: Screen; label: string; icon: typeof LayoutDashboard }[] =
   { id: "journal", label: "Journal", icon: BookOpen },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "risk", label: "Risk & tools", icon: ShieldCheck },
+  { id: "calculators", label: "Calculators", icon: SlidersHorizontal },
   { id: "settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
@@ -122,6 +123,7 @@ export function TradingBookApp() {
   const [tradeSearch, setTradeSearch] = useState("");
   const [settings, setSettings] = useState({ startingCapital: "", maxRiskPercent: "1", maxDailyLoss: "" });
   const [settingsBusy, setSettingsBusy] = useState(false);
+  const [tradeDialogOpen, setTradeDialogOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -469,7 +471,7 @@ export function TradingBookApp() {
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <span className="hidden items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground md:flex"><span className="size-1.5 rounded-full bg-accent" />Manual journal</span>
-            <NewTradeDialog onSave={createTrade} />
+            <NewTradeDialog open={tradeDialogOpen} onOpenChange={setTradeDialogOpen} onSave={createTrade} />
             <Button variant="ghost" size="icon" className="hidden text-muted-foreground lg:inline-flex" title="Sign out" aria-label="Sign out" onClick={() => void handleSignOut()}><LogOut size={17} /></Button>
           </div>
         </header>
@@ -483,11 +485,12 @@ export function TradingBookApp() {
         <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
           {loading ? <LoadingScreen label="Loading your records" compact /> : (
             <>
-              {screen === "overview" && <OverviewScreen summary={summary} trades={trades} onNavigate={setScreen} onAddTrade={() => document.getElementById("new-trade-trigger")?.click()} />}
+              {screen === "overview" && <OverviewScreen summary={summary} trades={trades} onNavigate={setScreen} onAddTrade={() => setTradeDialogOpen(true)} />}
               {screen === "trades" && <TradesScreen trades={filteredTrades} search={tradeSearch} setSearch={setTradeSearch} segmentFilter={segmentFilter} setSegmentFilter={setSegmentFilter} statusFilter={statusFilter} setStatusFilter={setStatusFilter} onExit={addExit} onDelete={deleteTrade} onEdit={updateTrade} onExport={exportTrades} />}
               {screen === "journal" && <JournalScreen journals={journals} trades={trades} onCreate={createJournal} onDelete={deleteJournal} />}
               {screen === "analytics" && <AnalyticsScreen summary={summary} trades={trades} />}
-              {screen === "risk" && <RiskScreen trades={trades} settings={settings} />}
+              {screen === "risk" && <RiskScreen trades={trades} settings={settings} onOpenCalculators={() => setScreen("calculators")} />}
+              {screen === "calculators" && <CalculatorsScreen trades={trades} settings={settings} />}
               {screen === "settings" && <SettingsScreen settings={settings} setSettings={setSettings} onSave={saveSettings} busy={settingsBusy} />}
             </>
           )}
@@ -497,7 +500,6 @@ export function TradingBookApp() {
           <span className="flex items-center gap-1.5"><ShieldCheck size={13} />Private workspace</span>
         </footer>
       </div>
-      <span id="new-trade-trigger" className="hidden" />
     </div>
   );
 }
@@ -534,8 +536,7 @@ function FormTextarea({ name, label, placeholder }: { name: string; label: strin
   return <Field label={label}><Textarea name={name} placeholder={placeholder} rows={3} /></Field>;
 }
 
-function NewTradeDialog({ onSave }: { onSave: (values: Record<string, string>) => Promise<void> }) {
-  const [open, setOpen] = useState(false);
+function NewTradeDialog({ open, onOpenChange, onSave }: { open: boolean; onOpenChange: (open: boolean) => void; onSave: (values: Record<string, string>) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -545,7 +546,7 @@ function NewTradeDialog({ onSave }: { onSave: (values: Record<string, string>) =
     const values = Object.fromEntries(new FormData(event.currentTarget).entries());
     try {
       await onSave(Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])));
-      setOpen(false);
+      onOpenChange(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save this trade.");
     } finally {
@@ -553,7 +554,7 @@ function NewTradeDialog({ onSave }: { onSave: (values: Record<string, string>) =
     }
   }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild><Button className="h-9 gap-2 px-3 sm:px-4"><Plus size={16} /><span className="hidden sm:inline">New trade</span><span className="sm:hidden">Add</span></Button></DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader><DialogTitle>Record a trade</DialogTitle><DialogDescription>Executions are kept as separate records so entries and exits can be reviewed later.</DialogDescription></DialogHeader>
@@ -580,7 +581,7 @@ function NewTradeDialog({ onSave }: { onSave: (values: Record<string, string>) =
             <div className="sm:col-span-3"><FormTextarea name="notes" label="Trade notes" placeholder="What was the plan?" /></div>
           </div>
           {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <LoaderCircle size={16} className="animate-spin" />}Save trade</Button></DialogFooter>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <LoaderCircle size={16} className="animate-spin" />}Save trade</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -757,8 +758,8 @@ function AnalyticsScreen({ summary, trades }: { summary: ReturnType<typeof summa
   </div>;
 }
 
-function RiskScreen({ trades, settings }: { trades: TradeRecord[]; settings: { startingCapital: string; maxRiskPercent: string; maxDailyLoss: string } }) {
-  const [capital, setCapital] = useState(settings.startingCapital || "100000");
+function RiskScreen({ trades, settings, onOpenCalculators }: { trades: TradeRecord[]; settings: { startingCapital: string; maxRiskPercent: string; maxDailyLoss: string }; onOpenCalculators: () => void }) {
+  const [capital, setCapital] = useState(settings.startingCapital);
   const [riskPercent, setRiskPercent] = useState(settings.maxRiskPercent || "1");
   const [entry, setEntry] = useState("");
   const [stop, setStop] = useState("");
@@ -779,8 +780,17 @@ function RiskScreen({ trades, settings }: { trades: TradeRecord[]; settings: { s
   return <div className="grid gap-7"><div><p className="eyebrow">DEFINE THE DOWNSIDE FIRST</p><h2 className="mt-2 text-2xl font-semibold">Risk & tools</h2><p className="mt-1 text-sm text-muted-foreground">Position sizing uses your stop distance and contract settings. Leverage does not lower price risk.</p></div>
     <div className="grid gap-8 xl:grid-cols-[1.2fr_0.8fr]"><section className="border-t border-border pt-5"><div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">Position size</h3><p className="mt-1 text-xs text-muted-foreground">Risk amount ÷ risk per unit, rounded down to a valid lot</p></div><ShieldCheck size={18} className="text-primary" /></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><Field label="Trading capital"><Input type="number" min="0" step="any" value={capital} onChange={(event) => setCapital(event.target.value)} /></Field><Field label="Risk per trade (%)"><Input type="number" min="0" step="any" value={riskPercent} onChange={(event) => setRiskPercent(event.target.value)} /></Field><Field label="Entry price"><Input type="number" min="0" step="any" value={entry} onChange={(event) => setEntry(event.target.value)} /></Field><Field label="Stop-loss price"><Input type="number" min="0" step="any" value={stop} onChange={(event) => setStop(event.target.value)} /></Field><Field label="Contract multiplier"><Input type="number" min="0" step="any" value={multiplier} onChange={(event) => setMultiplier(event.target.value)} /></Field><Field label="Lot size"><Input type="number" min="0" step="any" value={lotSize} onChange={(event) => setLotSize(event.target.value)} /></Field></div>{calc && "error" in calc ? <p role="alert" className="mt-4 text-sm text-destructive">{calc.error}</p> : calc ? <div className="mt-6 grid grid-cols-2 gap-x-8 border-t border-border pt-4 sm:grid-cols-3"><Metric label="Risk amount" value={formatCurrency(calc.riskAmount)} icon={ShieldCheck} /><Metric label="Risk / unit" value={formatCurrency(calc.riskPerUnit)} icon={ArrowDownRight} /><Metric label="Suggested quantity" value={formatQuantity(calc.quantity)} icon={Target} tone={calc.quantity ? "positive" : "negative"} note={`${formatQuantity(calc.lots)} lots · floored`} /></div> : <p className="mt-5 rounded-md border border-dashed border-border p-5 text-sm text-muted-foreground">Enter entry and stop prices to calculate a position size.</p>}</section>
       <section className="border-t border-border pt-5"><h3 className="font-semibold">Open risk exposure</h3><p className="mt-1 text-xs text-muted-foreground">From open trades with a recorded stop loss</p><div className="mt-6"><Metric label="Risk at stop levels" value={formatCurrency(openRisk)} icon={Activity} tone={openRisk ? "negative" : "neutral"} note={riskPct == null ? "Set capital in Settings to see portfolio risk %" : `${riskPct.toFixed(2)}% of starting capital`} /></div><div className="mt-5 border-t border-border pt-5"><p className="eyebrow">FORMULA</p><p className="mono-value mt-3 break-words text-xs leading-6 text-muted-foreground">Risk = capital × risk %<br />Risk / unit = |entry − stop| × multiplier<br />Quantity = floor to lot size</p></div><div className="mt-5 flex items-start gap-2 rounded-md border border-accent/30 bg-accent/5 p-3 text-xs leading-5 text-muted-foreground"><CircleHelp size={15} className="mt-0.5 shrink-0 text-accent" />A planned stop does not guarantee the exit price. Fees, gaps, and slippage may increase losses.</div></section></div>
-    <section className="border-t border-border pt-5"><div className="flex items-center gap-2"><h3 className="font-semibold">More calculators</h3><Badge variant="outline">Coming next</Badge></div><p className="mt-2 max-w-xl text-sm text-muted-foreground">The source code includes formulas for risk-to-reward, break-even, leverage, compounding, options payoff, futures P&L, and liquidation estimates. These will be brought into the workspace in later steps.</p></section>
+    <section className="border-t border-border pt-5"><div className="flex items-center gap-2"><h3 className="font-semibold">Advanced calculators</h3><Button variant="ghost" size="sm" onClick={onOpenCalculators}>Open calculator set<ArrowRight size={15} /></Button></div><p className="mt-2 max-w-xl text-sm text-muted-foreground">Risk-to-reward, break-even, leverage, compounding, options payoff, futures P&L, liquidation estimates, and drawdown.</p></section>
   </div>;
+}
+
+function CalculatorsScreen({ trades, settings }: { trades: TradeRecord[]; settings: { startingCapital: string; maxRiskPercent: string } }) {
+  const openRisk = trades.filter((trade) => trade.status !== "closed" && trade.stop_loss != null).reduce((sum, trade) => {
+    const result = calculateTrade(trade);
+    if (result.averageEntry == null || trade.stop_loss == null) return sum;
+    return sum + Math.abs(result.averageEntry - trade.stop_loss) * result.openQuantity * trade.contract_multiplier;
+  }, 0);
+  return <div className="grid gap-6"><div><p className="eyebrow">PLAN THE NUMBERS BEFORE THE TRADE</p><h2 className="mt-2 text-2xl font-semibold">Trading calculators</h2><p className="mt-1 text-sm text-muted-foreground">Calculations update as you change inputs. Estimates are not broker or exchange guarantees.</p></div><TradingCalculators defaults={{ capital: settings.startingCapital, risk_percent: settings.maxRiskPercent, open_risk: String(openRisk) }} /></div>;
 }
 
 function SettingsScreen({ settings, setSettings, onSave, busy }: { settings: { startingCapital: string; maxRiskPercent: string; maxDailyLoss: string }; setSettings: (settings: { startingCapital: string; maxRiskPercent: string; maxDailyLoss: string }) => void; onSave: (event: FormEvent<HTMLFormElement>) => void; busy: boolean }) {

@@ -181,11 +181,11 @@ export function summarizeTrades(trades: TradeRecord[]) {
     equity += pnl;
     return { date, equity: roundMoney(equity) };
   });
-  const highWater = equityCurve.reduce((max, point) => Math.max(max, point.equity), 0);
-  const maxDrawdown = equityCurve.reduce(
-    (max, point) => Math.max(max, highWater - point.equity),
-    0,
-  );
+  let peak = 0;
+  const maxDrawdown = equityCurve.reduce((max, point) => {
+    peak = Math.max(peak, point.equity);
+    return Math.max(max, peak - point.equity);
+  }, 0);
 
   return {
     tradeCount: trades.length,
@@ -379,6 +379,7 @@ export function calculateAdvanced(
       ] };
     }
   }
+  throw new Error("Unknown calculator.");
 }
 
 export function formatCurrency(value: number | null | undefined, currency = "INR") {
