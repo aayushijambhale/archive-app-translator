@@ -207,6 +207,7 @@ export function summarizeTrades(trades: TradeRecord[]) {
 
 export type AdvancedCalculatorId =
   | "risk-reward"
+  | "fees-estimate"
   | "break-even"
   | "leverage"
   | "compounding"
@@ -242,8 +243,8 @@ export function calculateAdvanced(
   calculator: AdvancedCalculatorId,
   values: Record<string, string>,
 ): { results: CalculatorResult[]; disclaimer?: string } {
-  const side = values.side === "sell" ? -1 : 1;
-  const multiplier = positive(Number(values.multiplier || 1), "Contract multiplier");
+  const side = values["side"] === "sell" ? -1 : 1;
+  const multiplier = positive(Number(values["multiplier"] || 1), "Contract multiplier");
   switch (calculator) {
     case "risk-reward": {
       const entry = positive(getNumber(values, "entry"), "Entry price");
@@ -271,6 +272,29 @@ export function calculateAdvanced(
         { label: "Break-even price", value: entry + side * feePerUnit, format: "currency" },
         { label: "Fees per unit", value: feePerUnit, format: "currency" },
       ], disclaimer: "Estimated from the fees entered; it is not a broker contract note." };
+    }
+    case "fees-estimate": {
+      const entry = positive(getNumber(values, "entry"), "Entry price");
+      const exit = positive(getNumber(values, "exit"), "Exit price");
+      const quantity = positive(getNumber(values, "quantity"), "Quantity");
+      const turnover = (entry + exit) * quantity * multiplier;
+      const brokerage = (turnover * nonNegative(Number(values["brokerage_percent"] || 0), "Brokerage rate")) / 100;
+      const exchange = (turnover * nonNegative(Number(values["exchange_percent"] || 0), "Exchange / other rate")) / 100;
+      const transactionTax = (turnover * nonNegative(Number(values["transaction_tax_percent"] || 0), "Transaction tax rate")) / 100;
+      const stamp = (turnover * nonNegative(Number(values["stamp_percent"] || 0), "Stamp rate")) / 100;
+      const taxOnFees = ((brokerage + exchange) * nonNegative(Number(values["tax_on_fees_percent"] || 0), "Tax on fees rate")) / 100;
+      return {
+        results: [
+          { label: "Round-trip turnover", value: roundMoney(turnover), format: "currency" },
+          { label: "Brokerage", value: roundMoney(brokerage), format: "currency" },
+          { label: "Exchange / other", value: roundMoney(exchange), format: "currency" },
+          { label: "Transaction tax", value: roundMoney(transactionTax), format: "currency" },
+          { label: "Stamp duty", value: roundMoney(stamp), format: "currency" },
+          { label: "Tax on fees", value: roundMoney(taxOnFees), format: "currency" },
+          { label: "Estimated total charges", value: roundMoney(brokerage + exchange + transactionTax + stamp + taxOnFees), format: "currency" },
+        ],
+        disclaimer: "Uses only the percentages you enter. Check your broker's current schedule; this is not an official contract-note calculation.",
+      };
     }
     case "leverage": {
       const notional = positive(getNumber(values, "price"), "Price") * positive(getNumber(values, "quantity"), "Quantity") * multiplier;

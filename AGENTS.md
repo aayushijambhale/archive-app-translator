@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+Keep trading calculations in pure client-safe domain helpers, with persistence and user ownership enforced through Lovable Cloud policies; never claim broker or live-price connectivity without end-to-end verification.

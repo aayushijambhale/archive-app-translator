@@ -38,17 +38,13 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
-  Check,
   ChevronDown,
   CircleHelp,
-  Clock3,
   Download,
-  FileSpreadsheet,
   Filter,
   LayoutDashboard,
   LoaderCircle,
   LogOut,
-  Menu,
   Plus,
   Search,
   ShieldCheck,
@@ -58,24 +54,25 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   calculatePositionSize,
-  calculateAdvanced,
   calculateTrade,
   formatCurrency,
   segmentLabel,
   summarizeTrades,
-  type AdvancedCalculatorId,
   type JournalRecord,
   type TradeRecord,
   type TradeSegment,
 } from "@/lib/trading";
 
 type Screen = "overview" | "trades" | "journal" | "analytics" | "risk" | "calculators" | "settings";
-type UserIdentity = { id: string; email?: string };
+type UserIdentity = { id: string; email: string | undefined };
+
+function formValue(values: Record<string, string>, key: string) {
+  return values[key] ?? "";
+}
 
 const NAV_ITEMS: { id: Screen; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -259,30 +256,33 @@ export function TradingBookApp() {
 
   async function createTrade(values: Record<string, string>) {
     if (!user) throw new Error("Sign in to add a trade.");
+    const entryPrice = formValue(values, "entry_price");
+    const quantity = formValue(values, "quantity");
+    if (!entryPrice || !quantity) throw new Error("Enter an entry price and quantity.");
     const parsed = {
-      trade_code: values.trade_code.trim() || `TB-${Date.now().toString().slice(-8)}`,
-      segment: values.segment,
-      symbol: values.symbol.trim().toUpperCase(),
-      instrument_name: values.instrument_name,
-      exchange: values.exchange.trim().toUpperCase(),
-      broker_name: values.broker_name.trim(),
-      side: values.side,
-      product: values.product,
-      lot_size: values.lot_size || "1",
-      contract_multiplier: values.contract_multiplier || "1",
-      leverage: values.leverage,
-      entry_at: values.entry_at ? new Date(values.entry_at).toISOString() : new Date().toISOString(),
-      stop_loss: values.stop_loss,
-      target_price: values.target_price,
-      capital_allocated: values.capital_allocated,
-      strategy: values.strategy.trim(),
-      notes: values.notes.trim(),
+      trade_code: formValue(values, "trade_code").trim() || `TB-${Date.now().toString().slice(-8)}`,
+      segment: formValue(values, "segment"),
+      symbol: formValue(values, "symbol").trim().toUpperCase(),
+      instrument_name: formValue(values, "instrument_name"),
+      exchange: formValue(values, "exchange").trim().toUpperCase(),
+      broker_name: formValue(values, "broker_name").trim(),
+      side: formValue(values, "side"),
+      product: formValue(values, "product"),
+      lot_size: formValue(values, "lot_size") || "1",
+      contract_multiplier: formValue(values, "contract_multiplier") || "1",
+      leverage: formValue(values, "leverage"),
+      entry_at: formValue(values, "entry_at") ? new Date(formValue(values, "entry_at")).toISOString() : new Date().toISOString(),
+      stop_loss: formValue(values, "stop_loss"),
+      target_price: formValue(values, "target_price"),
+      capital_allocated: formValue(values, "capital_allocated"),
+      strategy: formValue(values, "strategy").trim(),
+      notes: formValue(values, "notes").trim(),
     };
     const { error } = await supabase.rpc("create_trade_with_entry", {
       p_trade: parsed,
-      p_quantity: Number(values.quantity),
-      p_price: Number(values.entry_price),
-      p_fees: Number(values.entry_fees || 0),
+      p_quantity: Number(quantity),
+      p_price: Number(entryPrice),
+      p_fees: Number(formValue(values, "entry_fees") || 0),
     });
     if (error) throw error;
     await refreshRecords();
@@ -290,13 +290,16 @@ export function TradingBookApp() {
   }
 
   async function addExit(tradeId: string, values: Record<string, string>) {
+    const quantity = formValue(values, "quantity");
+    const price = formValue(values, "price");
+    if (!quantity || !price) throw new Error("Enter an exit price and quantity.");
     const { error } = await supabase.rpc("record_trade_exit", {
       p_trade_id: tradeId,
-      p_quantity: Number(values.quantity),
-      p_price: Number(values.price),
-      p_fees: Number(values.fees || 0),
-      p_executed_at: values.executed_at ? new Date(values.executed_at).toISOString() : new Date().toISOString(),
-      p_exit_reason: values.exit_reason || null,
+      p_quantity: Number(quantity),
+      p_price: Number(price),
+      p_fees: Number(formValue(values, "fees") || 0),
+      p_executed_at: formValue(values, "executed_at") ? new Date(formValue(values, "executed_at")).toISOString() : new Date().toISOString(),
+      p_exit_reason: formValue(values, "exit_reason") || undefined,
     });
     if (error) throw error;
     await refreshRecords();
@@ -316,11 +319,11 @@ export function TradingBookApp() {
   async function updateTrade(tradeId: string, updates: Record<string, string>) {
     if (!user) throw new Error("Sign in to edit a trade.");
     const { error } = await supabase.from("trades").update({
-      stop_loss: updates.stop_loss ? Number(updates.stop_loss) : null,
-      target_price: updates.target_price ? Number(updates.target_price) : null,
-      strategy: updates.strategy.trim() || null,
-      notes: updates.notes.trim() || null,
-      broker_name: updates.broker_name.trim() || null,
+      stop_loss: formValue(updates, "stop_loss") ? Number(formValue(updates, "stop_loss")) : null,
+      target_price: formValue(updates, "target_price") ? Number(formValue(updates, "target_price")) : null,
+      strategy: formValue(updates, "strategy").trim() || null,
+      notes: formValue(updates, "notes").trim() || null,
+      broker_name: formValue(updates, "broker_name").trim() || null,
     }).eq("id", tradeId).eq("user_id", user.id);
     if (error) throw error;
     await refreshRecords();
@@ -331,15 +334,15 @@ export function TradingBookApp() {
     if (!user) throw new Error("Sign in to add a journal entry.");
     const { error } = await supabase.from("trading_journals").insert({
       user_id: user.id,
-      trade_id: values.trade_id || null,
-      entry_reasoning: values.entry_reasoning.trim() || null,
-      strategy_note: values.strategy_note.trim() || null,
-      market_conditions: values.market_conditions.trim() || null,
-      timeframe: values.timeframe.trim() || null,
-      setup_quality: values.setup_quality ? Number(values.setup_quality) : null,
-      emotional_state: values.emotional_state.trim() || null,
-      lessons: values.lessons.trim() || null,
-      tags: values.tags.trim() || null,
+      trade_id: formValue(values, "trade_id") || null,
+      entry_reasoning: formValue(values, "entry_reasoning").trim() || null,
+      strategy_note: formValue(values, "strategy_note").trim() || null,
+      market_conditions: formValue(values, "market_conditions").trim() || null,
+      timeframe: formValue(values, "timeframe").trim() || null,
+      setup_quality: formValue(values, "setup_quality") ? Number(formValue(values, "setup_quality")) : null,
+      emotional_state: formValue(values, "emotional_state").trim() || null,
+      lessons: formValue(values, "lessons").trim() || null,
+      tags: formValue(values, "tags").trim() || null,
     });
     if (error) throw error;
     await refreshRecords();
