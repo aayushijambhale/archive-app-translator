@@ -2,9 +2,8 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatCurrency, type AdvancedCalculatorId } from "@/lib/trading";
 import { ArrowDownRight, CircleHelp } from "lucide-react";
-import { calculateAdvanced, type AdvancedCalculatorId } from "@/lib/trading";
+import { calculateAdvanced, formatCurrency, type AdvancedCalculatorId } from "@/lib/trading";
 
 type CalculatorDefinition = {
   id: AdvancedCalculatorId;
