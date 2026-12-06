@@ -293,13 +293,14 @@ export function TradingBookApp() {
     const quantity = formValue(values, "quantity");
     const price = formValue(values, "price");
     if (!quantity || !price) throw new Error("Enter an exit price and quantity.");
+    const exitReason = formValue(values, "exit_reason");
     const { error } = await supabase.rpc("record_trade_exit", {
       p_trade_id: tradeId,
       p_quantity: Number(quantity),
       p_price: Number(price),
       p_fees: Number(formValue(values, "fees") || 0),
       p_executed_at: formValue(values, "executed_at") ? new Date(formValue(values, "executed_at")).toISOString() : new Date().toISOString(),
-      p_exit_reason: formValue(values, "exit_reason") || undefined,
+      ...(exitReason ? { p_exit_reason: exitReason } : {}),
     });
     if (error) throw error;
     await refreshRecords();
@@ -523,10 +524,10 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   return <label className="grid gap-1.5 text-sm"><span className="font-medium">{label}</span>{children}{hint && <span className="text-xs text-muted-foreground">{hint}</span>}</label>;
 }
 
-function FormInput({ name, label, type = "text", required = false, defaultValue, min, step, placeholder, hint }: {
-  name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string; step?: string; placeholder?: string; hint?: string;
+function FormInput({ name, label, type = "text", required = false, defaultValue, min, max, step, placeholder, hint }: {
+  name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string; max?: string; step?: string; placeholder?: string; hint?: string;
 }) {
-  return <Field label={label} hint={hint}><Input name={name} type={type} required={required} defaultValue={defaultValue} min={min} step={step} placeholder={placeholder} /></Field>;
+  return <Field label={label} {...(hint ? { hint } : {})}><Input name={name} type={type} required={required} defaultValue={defaultValue} min={min} {...(max ? { max } : {})} step={step} placeholder={placeholder} /></Field>;
 }
 
 function FormSelect({ name, label, options, defaultValue, required = true }: {

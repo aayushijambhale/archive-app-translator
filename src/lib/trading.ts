@@ -251,7 +251,7 @@ export function calculateAdvanced(
       const stop = positive(getNumber(values, "stop"), "Stop loss");
       const target = positive(getNumber(values, "target"), "Target price");
       const quantity = positive(getNumber(values, "quantity"), "Quantity");
-      const capital = values.capital ? positive(getNumber(values, "capital"), "Capital") : null;
+      const capital = values["capital"] ? positive(getNumber(values, "capital"), "Capital") : null;
       const loss = Math.abs(entry - stop) * quantity * multiplier;
       const gain = side * (target - entry) * quantity * multiplier;
       return {
@@ -266,7 +266,7 @@ export function calculateAdvanced(
     case "break-even": {
       const entry = positive(getNumber(values, "entry"), "Entry price");
       const quantity = positive(getNumber(values, "quantity"), "Quantity");
-      const fees = nonNegative(Number(values.fees || 0), "Fees");
+      const fees = nonNegative(Number(values["fees"] || 0), "Fees");
       const feePerUnit = fees / (quantity * multiplier);
       return { results: [
         { label: "Break-even price", value: entry + side * feePerUnit, format: "currency" },
@@ -332,7 +332,7 @@ export function calculateAdvanced(
     case "trailing-stop": {
       const price = positive(getNumber(values, "price"), "Latest price");
       const distance = positive(getNumber(values, "distance"), "Trail distance");
-      const current = values.current_stop?.trim() ? positive(getNumber(values, "current_stop"), "Current stop") : null;
+      const current = values["current_stop"]?.trim() ? positive(getNumber(values, "current_stop"), "Current stop") : null;
       const candidate = side > 0 ? price - distance : price + distance;
       if (candidate <= 0) throw new Error("Trail distance produces a non-positive stop.");
       const next = current == null ? candidate : side > 0 ? Math.max(current, candidate) : Math.min(current, candidate);
@@ -346,7 +346,7 @@ export function calculateAdvanced(
       const premium = nonNegative(getNumber(values, "premium"), "Premium");
       const underlying = positive(getNumber(values, "underlying"), "Underlying price");
       const quantity = positive(getNumber(values, "quantity"), "Quantity");
-      const intrinsic = values.option_type === "PE" ? Math.max(strike - underlying, 0) : Math.max(underlying - strike, 0);
+      const intrinsic = values["option_type"] === "PE" ? Math.max(strike - underlying, 0) : Math.max(underlying - strike, 0);
       const payoff = side * (intrinsic - premium) * quantity * multiplier;
       return { results: [
         { label: "Expiry intrinsic value", value: intrinsic, format: "currency" },
@@ -358,7 +358,7 @@ export function calculateAdvanced(
       const entry = positive(getNumber(values, "entry"), "Entry price");
       const exit = positive(getNumber(values, "exit"), "Exit price");
       const quantity = positive(getNumber(values, "quantity"), "Quantity");
-      const fees = nonNegative(Number(values.fees || 0), "Fees");
+      const fees = nonNegative(Number(values["fees"] || 0), "Fees");
       const gross = side * (exit - entry) * quantity * multiplier;
       return { results: [
         { label: "Gross P&L", value: gross, format: "currency" },
@@ -372,7 +372,7 @@ export function calculateAdvanced(
       if (maintenance < 0 || maintenance >= 1) throw new Error("Maintenance margin must be from 0% to less than 100%.");
       const buffer = 1 / leverage - maintenance;
       if (buffer <= 0) throw new Error("These inputs leave no estimated liquidation buffer.");
-      const inverse = values.margin_mode === "inverse";
+      const inverse = values["margin_mode"] === "inverse";
       const price = inverse ? (side > 0 ? entry / (1 + buffer) : entry / (1 - buffer)) : entry * (side > 0 ? 1 - buffer : 1 + buffer);
       if (!Number.isFinite(price) || price <= 0) throw new Error("These inputs produce a non-positive estimate.");
       return { results: [{ label: "Liquidation price estimate", value: price, format: "currency" }], disclaimer: "Simplified isolated-margin estimate only. Exchange maintenance tiers, fees, funding, and margin mode can change liquidation price." };
@@ -386,7 +386,7 @@ export function calculateAdvanced(
       ] };
     }
     case "drawdown": {
-      const points = (values.equity_points ?? "").split(",").map((part) => Number(part.trim()));
+      const points = (values["equity_points"] ?? "").split(",").map((part) => Number(part.trim()));
       if (points.length < 2 || points.some((point) => !Number.isFinite(point) || point < 0)) throw new Error("Enter at least two non-negative equity values separated by commas.");
       let peak = points[0] ?? 0;
       let maxDrawdown = 0;

@@ -33,12 +33,16 @@ export function TradingCalculators({ defaults }: { defaults: Partial<Record<stri
   const [values, setValues] = useState<Record<string, string>>({});
   const definition = definitions.find((item) => item.id === selected);
   if (!definition) return null;
-  const initialValues = { ...defaults, ...(definition.fields.reduce<Record<string, string>>((result, field) => {
-    if (field.defaultValue) result[field.name] = field.defaultValue;
-    return result;
-  }, {})) };
+  const activeDefinition: CalculatorDefinition = definition;
+  const initialValues: Record<string, string> = {};
+  for (const [key, value] of Object.entries(defaults)) {
+    if (value !== undefined) initialValues[key] = value;
+  }
+  for (const field of activeDefinition.fields) {
+    if (field.defaultValue) initialValues[field.name] = field.defaultValue;
+  }
   const currentValues = { ...initialValues, ...values };
-  const readyToCalculate = definition.fields.every((field) => field.required === false || Boolean(currentValues[field.name]?.trim()));
+  const readyToCalculate = activeDefinition.fields.every((field) => field.required === false || Boolean(currentValues[field.name]?.trim()));
   let result: ReturnType<typeof calculateAdvanced> | null = null;
   let error = "";
   if (readyToCalculate) {
@@ -54,10 +58,10 @@ export function TradingCalculators({ defaults }: { defaults: Partial<Record<stri
         {definitions.map((item) => <Button key={item.id} type="button" variant="ghost" onClick={() => { setSelected(item.id); setValues({}); }} aria-current={selected === item.id ? "page" : undefined} className="flex min-h-10 justify-between gap-3 rounded-md px-3 text-left text-sm text-muted-foreground hover:bg-secondary hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-foreground"><span>{item.title}</span><ArrowDownRight size={14} className={selected === item.id ? "text-primary" : "opacity-40"} /></Button>)}
       </nav>
       <section className="min-w-0 border-t border-border pt-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{definition.title}</h3><p className="mt-1 text-sm text-muted-foreground">{definition.description}</p></div><Badge variant="outline">Instant calculation</Badge></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{activeDefinition.title}</h3><p className="mt-1 text-sm text-muted-foreground">{activeDefinition.description}</p></div><Badge variant="outline">Instant calculation</Badge></div>
         <div className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-          {definition.options?.map((option) => <label key={option.name} className="grid gap-1.5 text-sm"><span className="font-medium">{option.label}</span><select value={currentValues[option.name] ?? option.defaultValue} onChange={(event) => setValues({ ...values, [option.name]: event.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">{option.values.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}
-          {definition.fields.map((field) => <label key={field.name} className="grid gap-1.5 text-sm"><span className="font-medium">{field.label}</span><Input type={field.type ?? "number"} min={field.type === "text" ? undefined : "0"} step="any" required={field.required !== false} value={currentValues[field.name] ?? ""} placeholder={field.type === "text" ? "100000, 103000, 99000" : undefined} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />{field.hint && <span className="text-xs text-muted-foreground">{field.hint}</span>}</label>)}
+          {activeDefinition.options?.map((option) => <label key={option.name} className="grid gap-1.5 text-sm"><span className="font-medium">{option.label}</span><select value={currentValues[option.name] ?? option.defaultValue} onChange={(event) => setValues({ ...values, [option.name]: event.target.value })} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">{option.values.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>)}
+          {activeDefinition.fields.map((field) => <label key={field.name} className="grid gap-1.5 text-sm"><span className="font-medium">{field.label}</span><Input type={field.type ?? "number"} min={field.type === "text" ? undefined : "0"} step="any" required={field.required !== false} value={currentValues[field.name] ?? ""} placeholder={field.type === "text" ? "100000, 103000, 99000" : undefined} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />{field.hint && <span className="text-xs text-muted-foreground">{field.hint}</span>}</label>)}
         </div>
         <div className="mt-6 flex flex-wrap items-center gap-2"><Button type="button" variant="ghost" onClick={() => setValues({})}>Clear inputs</Button></div>
         {error && <p role="alert" className="mt-5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
