@@ -28,6 +28,7 @@ export type Database = {
           trade_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           executed_at?: string
@@ -90,6 +91,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           broker_name?: string | null
           capital_allocated?: number | null
@@ -153,6 +155,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           after_data?: Json | null
@@ -193,6 +196,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           emotional_state?: string | null
@@ -249,6 +253,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
