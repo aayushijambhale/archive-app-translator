@@ -38,6 +38,18 @@ describe("trading calculations", () => {
     });
   });
 
+  it("matches multiple entry fills in FIFO order", () => {
+    const multipleEntries: TradeRecord = {
+      ...trade,
+      trade_executions: [
+        { id: "entry-1", kind: "entry", quantity: 2, price: 100, fees: 2, executed_at: "2026-01-01T09:00:00.000Z" },
+        { id: "entry-2", kind: "entry", quantity: 2, price: 110, fees: 4, executed_at: "2026-01-01T10:00:00.000Z" },
+        { id: "exit-1", kind: "exit", quantity: 3, price: 120, fees: 6, executed_at: "2026-01-01T11:00:00.000Z" },
+      ],
+    };
+    expect(calculateTrade(multipleEntries)).toMatchObject({ openQuantity: 1, averageEntry: 110, realizedPnl: 40 });
+  });
+
   it("estimates charges only from explicitly entered fee rates", () => {
     const result = calculateAdvanced("fees-estimate", {
       entry: "100",

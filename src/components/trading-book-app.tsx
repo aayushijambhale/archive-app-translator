@@ -42,6 +42,7 @@ import {
   CircleHelp,
   Download,
   Filter,
+  History,
   LayoutDashboard,
   LoaderCircle,
   LogOut,
@@ -307,6 +308,25 @@ export function TradingBookApp() {
     toast.success("Exit recorded; original executions are preserved.");
   }
 
+  async function addEntry(tradeId: string, values: Record<string, string>) {
+    if (!user) throw new Error("Sign in to add an entry fill.");
+    const quantity = formValue(values, "quantity");
+    const price = formValue(values, "price");
+    if (!quantity || !price) throw new Error("Enter an entry price and quantity.");
+    const { error } = await supabase.from("trade_executions").insert({
+      user_id: user.id,
+      trade_id: tradeId,
+      kind: "entry",
+      quantity: Number(quantity),
+      price: Number(price),
+      fees: Number(formValue(values, "fees") || 0),
+      executed_at: formValue(values, "executed_at") ? new Date(formValue(values, "executed_at")).toISOString() : new Date().toISOString(),
+    });
+    if (error) throw error;
+    await refreshRecords();
+    toast.success("Entry fill added; earlier executions remain unchanged.");
+  }
+
   async function deleteTrade(tradeId: string) {
     if (!user || !window.confirm("Delete this trade and its linked records? The change will remain in the audit history.")) return;
     const { error } = await supabase.from("trades").delete().eq("id", tradeId).eq("user_id", user.id);
@@ -490,7 +510,7 @@ export function TradingBookApp() {
           {loading ? <LoadingScreen label="Loading your records" compact /> : (
             <>
               {screen === "overview" && <OverviewScreen summary={summary} trades={trades} onNavigate={setScreen} onAddTrade={() => setTradeDialogOpen(true)} />}
-              {screen === "trades" && <TradesScreen trades={filteredTrades} search={tradeSearch} setSearch={setTradeSearch} segmentFilter={segmentFilter} setSegmentFilter={setSegmentFilter} statusFilter={statusFilter} setStatusFilter={setStatusFilter} onExit={addExit} onDelete={deleteTrade} onEdit={updateTrade} onExport={exportTrades} />}
+              {screen === "trades" && <TradesScreen trades={filteredTrades} search={tradeSearch} setSearch={setTradeSearch} segmentFilter={segmentFilter} setSegmentFilter={setSegmentFilter} statusFilter={statusFilter} setStatusFilter={setStatusFilter} onEntry={addEntry} onExit={addExit} onDelete={deleteTrade} onEdit={updateTrade} onExport={exportTrades} />}
               {screen === "journal" && <JournalScreen journals={journals} trades={trades} onCreate={createJournal} onDelete={deleteJournal} />}
               {screen === "analytics" && <AnalyticsScreen summary={summary} trades={trades} />}
               {screen === "risk" && <RiskScreen trades={trades} settings={settings} onOpenCalculators={() => setScreen("calculators")} />}
@@ -615,6 +635,41 @@ function ExitDialog({ trade, openQuantity, onSave }: { trade: TradeRecord; openQ
     </DialogContent></Dialog>;
 }
 
+function AddEntryDialog({ trade, onSave }: { trade: TradeRecord; onSave: (id: string, values: Record<string, string>) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try {
+      await onSave(trade.id, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])));
+      setOpen(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not add this entry fill.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Add entry fill to ${trade.symbol}`} title="Add another entry fill"><Plus size={15} /></Button></DialogTrigger>
+    <DialogContent className="max-w-md"><DialogHeader><DialogTitle>Add entry · {trade.symbol}</DialogTitle><DialogDescription>This fill is saved separately; previous execution prices and fees are not changed.</DialogDescription></DialogHeader>
+      <form onSubmit={submit} className="grid gap-4"><FormInput name="quantity" label="Entry quantity" type="number" min="0.00000001" step="any" required /><FormInput name="price" label="Entry price" type="number" min="0.00000001" step="any" required /><FormInput name="fees" label="Entry fees" type="number" min="0" step="any" defaultValue="0" /><FormInput name="executed_at" label="Entry date & time" type="datetime-local" />{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <LoaderCircle size={16} className="animate-spin" />}Save entry fill</Button></DialogFooter></form>
+    </DialogContent></Dialog>;
+}
+
+function ExecutionHistoryDialog({ trade }: { trade: TradeRecord }) {
+  const executions = [...trade.trade_executions].sort((a, b) => {
+    const difference = new Date(a.executed_at).getTime() - new Date(b.executed_at).getTime();
+    return difference || (a.kind === "entry" ? -1 : 1);
+  });
+  return <Dialog><DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`View execution history for ${trade.symbol}`} title="View execution history"><History size={15} /></Button></DialogTrigger>
+    <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Execution history · {trade.symbol}</DialogTitle><DialogDescription>{trade.trade_code} · {executions.length} recorded fills</DialogDescription></DialogHeader>
+      {executions.length ? <div className="grid gap-0 border-y border-border">{executions.map((execution) => <div key={execution.id} className="data-row flex flex-wrap items-center justify-between gap-3 py-3"><div className="flex items-center gap-3"><Badge variant="outline" className={execution.kind === "entry" ? "text-primary" : "text-accent"}>{execution.kind === "entry" ? "Entry" : "Exit"}</Badge><div><p className="text-sm font-medium">{formatQuantity(execution.quantity)} × {formatCurrency(execution.price)}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(execution.executed_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}{execution.exit_reason ? ` · ${execution.exit_reason.replaceAll("_", " ")}` : ""}</p></div></div><p className="text-xs text-muted-foreground">Fees {formatCurrency(execution.fees)}</p></div>)}</div> : <p className="py-8 text-sm text-muted-foreground">No executions recorded.</p>}
+    </DialogContent></Dialog>;
+}
+
 function EditTradeDialog({ trade, onSave }: { trade: TradeRecord; onSave: (id: string, values: Record<string, string>) => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -689,11 +744,11 @@ function EmptyState({ icon: Icon, title, description, action }: { icon: typeof A
   return <div className="flex flex-col items-center justify-center gap-3 border-y border-border py-16 text-center"><div className="flex size-12 items-center justify-center rounded-md bg-secondary text-muted-foreground"><Icon size={21} /></div><h3 className="font-medium">{title}</h3><p className="max-w-sm text-sm text-muted-foreground">{description}</p>{action}</div>;
 }
 
-function TradeTable({ trades, compact = false, onExit, onDelete, onEdit }: { trades: TradeRecord[]; compact?: boolean; onExit?: (id: string, values: Record<string, string>) => Promise<void>; onDelete?: (id: string) => Promise<void>; onEdit?: (id: string, values: Record<string, string>) => Promise<void> }) {
+function TradeTable({ trades, compact = false, onEntry, onExit, onDelete, onEdit }: { trades: TradeRecord[]; compact?: boolean; onEntry?: (id: string, values: Record<string, string>) => Promise<void>; onExit?: (id: string, values: Record<string, string>) => Promise<void>; onDelete?: (id: string) => Promise<void>; onEdit?: (id: string, values: Record<string, string>) => Promise<void> }) {
   if (!trades.length) return <EmptyState icon={Search} title="No matching trades" description="Try changing your filters, or record a new trade." />;
   return <div className="overflow-x-auto border-y border-border"><table className="w-full min-w-[900px] border-collapse text-left text-sm"><thead><tr className="text-xs text-muted-foreground">{["Instrument", "Side", "Entry", "Open qty", "Avg. entry", "Realized P&L", "Status", ...(!compact ? ["Actions"] : [])].map((header) => <th key={header} className="px-3 py-3 font-medium first:pl-0">{header}</th>)}</tr></thead><tbody>{trades.map((trade) => {
     const result = calculateTrade(trade);
-    return <tr key={trade.id} className="data-row align-middle"><td className="px-3 py-3 first:pl-0"><p className="font-medium">{trade.symbol}</p><p className="mt-1 text-xs text-muted-foreground">{segmentLabel(trade.segment)}{trade.exchange ? ` · ${trade.exchange}` : ""}</p></td><td className="px-3 py-3"><span className={`inline-flex items-center gap-1 text-xs font-medium ${trade.side === "buy" ? "text-positive" : "text-negative"}`}>{trade.side === "buy" ? <ArrowDownLeft size={13} /> : <ArrowUpRight size={13} />}{trade.side === "buy" ? "Long" : "Short"}</span></td><td className="px-3 py-3"><p className="text-xs">{new Date(trade.entry_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}</p><p className="mt-1 text-[11px] text-muted-foreground">{trade.trade_code}</p></td><td className="mono-value px-3 py-3">{formatQuantity(result.openQuantity)}</td><td className="mono-value px-3 py-3">{result.averageEntry == null ? "—" : formatCurrency(result.averageEntry)}</td><td className={`mono-value px-3 py-3 font-medium ${result.realizedPnl > 0 ? "text-positive" : result.realizedPnl < 0 ? "text-negative" : "text-muted-foreground"}`}>{result.realizedPnl === 0 ? "—" : formatCurrency(result.realizedPnl)}</td><td className="px-3 py-3"><StatusBadge status={trade.status} /></td>{!compact && <td className="px-3 py-3"><div className="flex items-center gap-1">{trade.status !== "closed" && onExit && <ExitDialog trade={trade} openQuantity={result.openQuantity} onSave={onExit} />}{onEdit && <EditTradeDialog trade={trade} onSave={onEdit} />}{onDelete && <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${trade.symbol}`} title="Delete trade" onClick={() => void onDelete(trade.id)}><Trash2 size={15} /></Button>}</div></td>}</tr>;
+    return <tr key={trade.id} className="data-row align-middle"><td className="px-3 py-3 first:pl-0"><p className="font-medium">{trade.symbol}</p><p className="mt-1 text-xs text-muted-foreground">{segmentLabel(trade.segment)}{trade.exchange ? ` · ${trade.exchange}` : ""}</p></td><td className="px-3 py-3"><span className={`inline-flex items-center gap-1 text-xs font-medium ${trade.side === "buy" ? "text-positive" : "text-negative"}`}>{trade.side === "buy" ? <ArrowDownLeft size={13} /> : <ArrowUpRight size={13} />}{trade.side === "buy" ? "Long" : "Short"}</span></td><td className="px-3 py-3"><p className="text-xs">{new Date(trade.entry_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}</p><p className="mt-1 text-[11px] text-muted-foreground">{trade.trade_code}</p></td><td className="mono-value px-3 py-3">{formatQuantity(result.openQuantity)}</td><td className="mono-value px-3 py-3">{result.averageEntry == null ? "—" : formatCurrency(result.averageEntry)}</td><td className={`mono-value px-3 py-3 font-medium ${result.realizedPnl > 0 ? "text-positive" : result.realizedPnl < 0 ? "text-negative" : "text-muted-foreground"}`}>{result.realizedPnl === 0 ? "—" : formatCurrency(result.realizedPnl)}</td><td className="px-3 py-3"><StatusBadge status={trade.status} /></td>{!compact && <td className="px-3 py-3"><div className="flex items-center gap-1">{trade.status !== "closed" && onEntry && <AddEntryDialog trade={trade} onSave={onEntry} />}{trade.status !== "closed" && onExit && <ExitDialog trade={trade} openQuantity={result.openQuantity} onSave={onExit} />}<ExecutionHistoryDialog trade={trade} />{onEdit && <EditTradeDialog trade={trade} onSave={onEdit} />}{onDelete && <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${trade.symbol}`} title="Delete trade" onClick={() => void onDelete(trade.id)}><Trash2 size={15} /></Button>}</div></td>}</tr>;
   })}</tbody></table></div>;
 }
 
@@ -706,14 +761,14 @@ function StatusBadge({ status }: { status: TradeRecord["status"] }) {
   return <Badge variant="outline" className={status === "closed" ? "border-border text-muted-foreground" : status === "partially_closed" ? "border-accent/40 text-accent" : "border-primary/40 text-primary"}>{label}</Badge>;
 }
 
-function TradesScreen({ trades, search, setSearch, segmentFilter, setSegmentFilter, statusFilter, setStatusFilter, onExit, onDelete, onEdit, onExport }: {
+function TradesScreen({ trades, search, setSearch, segmentFilter, setSegmentFilter, statusFilter, setStatusFilter, onEntry, onExit, onDelete, onEdit, onExport }: {
   trades: TradeRecord[]; search: string; setSearch: (value: string) => void; segmentFilter: string; setSegmentFilter: (value: string) => void; statusFilter: string; setStatusFilter: (value: string) => void;
-  onExit: (id: string, values: Record<string, string>) => Promise<void>; onDelete: (id: string) => Promise<void>; onEdit: (id: string, values: Record<string, string>) => Promise<void>; onExport: () => void;
+  onEntry: (id: string, values: Record<string, string>) => Promise<void>; onExit: (id: string, values: Record<string, string>) => Promise<void>; onDelete: (id: string) => Promise<void>; onEdit: (id: string, values: Record<string, string>) => Promise<void>; onExport: () => void;
 }) {
   return <div className="grid gap-6"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">EXECUTIONS & POSITIONS</p><h2 className="mt-2 text-2xl font-semibold">Trade book</h2><p className="mt-1 text-sm text-muted-foreground">Every entry and exit, kept in chronological order.</p></div><Button variant="outline" onClick={onExport}><Download size={16} />Export CSV</Button></div>
     <div className="flex flex-wrap items-center gap-2"><label className="relative min-w-[210px] flex-1 sm:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search symbol, ID, strategy…" className="pl-9" /></label><FilterSelect value={segmentFilter} onChange={setSegmentFilter} options={[{ value: "all", label: "All segments" }, ...SEGMENTS]} /><FilterSelect value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "All status" }, { value: "open", label: "Open" }, { value: "partially_closed", label: "Partial" }, { value: "closed", label: "Closed" }]} /></div>
     <p className="text-xs text-muted-foreground">{trades.length} {trades.length === 1 ? "trade" : "trades"}</p>
-    <TradeTable trades={trades} onExit={onExit} onDelete={onDelete} onEdit={onEdit} />
+    <TradeTable trades={trades} onEntry={onEntry} onExit={onExit} onDelete={onDelete} onEdit={onEdit} />
     <div className="flex items-center gap-2 text-xs text-muted-foreground"><CircleHelp size={14} />Unrealized P&L is not estimated because no market prices are connected.</div>
   </div>;
 }
