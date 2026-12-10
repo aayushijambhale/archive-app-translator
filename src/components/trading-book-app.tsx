@@ -42,11 +42,13 @@ import {
   CircleHelp,
   Download,
   Filter,
+  FileSpreadsheet,
   History,
   LayoutDashboard,
   LoaderCircle,
   LogOut,
   Plus,
+  Printer,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -67,6 +69,7 @@ import {
   type TradeRecord,
   type TradeSegment,
 } from "@/lib/trading";
+import { buildTradingReport, csvFromSheet, escapeReportHtml } from "@/lib/trading-reports";
 
 type Screen = "overview" | "trades" | "journal" | "analytics" | "risk" | "calculators" | "settings";
 type UserIdentity = { id: string; email: string | undefined };
@@ -397,19 +400,72 @@ export function TradingBookApp() {
   }
 
   function exportTrades() {
-    const headers = ["Trade ID", "Symbol", "Segment", "Side", "Status", "Entry time", "Open quantity", "Average entry", "Realized P&L", "Strategy"];
-    const rows = trades.map((trade) => {
-      const result = calculateTrade(trade);
-      return [trade.trade_code, trade.symbol, segmentLabel(trade.segment), trade.side, trade.status,
-        trade.entry_at, result.openQuantity, result.averageEntry ?? "", result.realizedPnl, trade.strategy ?? ""];
-    });
-    const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const sheet = buildTradingReport(trades, journals).sheets.find((item) => item.name === "Trade history");
+    if (!sheet) return;
+    downloadReport(new Blob([csvFromSheet(sheet)], { type: "text/csv;charset=utf-8" }), "trading-book-executions.csv");
+  }
+
+  async function exportExcel() {
+    try {
+      const { default: ExcelJS } = await import("exceljs");
+      const report = buildTradingReport(trades, journals);
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "Trading Book Pro";
+      workbook.created = new Date();
+      for (const definition of report.sheets) {
+        const worksheet = workbook.addWorksheet(definition.name);
+        worksheet.columns = definition.headers.map((header, index) => ({
+          header,
+          key: `column_${index + 1}`,
+          width: Math.min(Math.max(header.length + 2, 14), 30),
+        }));
+        worksheet.addRows(definition.rows);
+        worksheet.getRow(1).font = { bold: true };
+        worksheet.views = [{ state: "frozen", ySplit: 1 }];
+      }
+      const buffer = await workbook.xlsx.writeBuffer();
+      const bytes = new Uint8Array(buffer);
+      const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      downloadReport(new Blob([arrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "trading-book-report.xlsx");
+      toast.success("Excel workbook downloaded.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create the Excel workbook.");
+    }
+  }
+
+  function printStatement() {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      toast.error("Allow pop-ups to open the printable statement.");
+      return;
+    }
+    const report = buildTradingReport(trades, journals);
+    const summarySheet = report.sheets.find((sheet) => sheet.name === "Portfolio summary");
+    const historySheet = report.sheets.find((sheet) => sheet.name === "Trade history");
+    if (!summarySheet || !historySheet) {
+      printWindow.close();
+      toast.error("Could not prepare the statement.");
+      return;
+    }
+    const summaryRows = summarySheet.rows.map((row) => `<tr><th>${escapeReportHtml(String(row[0] ?? ""))}</th><td>${escapeReportHtml(String(row[1] ?? ""))}</td></tr>`).join("");
+    const historyRows = historySheet.rows.map((row) => `<tr>${[0, 1, 2, 5, 6, 7, 8, 9].map((index) => `<td>${escapeReportHtml(String(row[index] ?? ""))}</td>`).join("")}</tr>`).join("");
+    const reportDate = new Date().toISOString().slice(0, 10);
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trading statement ${reportDate}</title><style>@page{size:A4 landscape;margin:12mm}body{font:12px Arial,sans-serif;color:CanvasText;background:Canvas;margin:0}h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:24px 0 8px}p{color:GrayText}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid GrayText;vertical-align:top}thead th{background:color-mix(in srgb,CanvasText 8%,Canvas)}.summary{max-width:560px}tr{break-inside:avoid}footer{margin-top:24px;color:GrayText;font-size:10px}</style></head><body><h1>Trading Book Pro · Trading statement</h1><p>All recorded trades and executions · generated ${escapeReportHtml(reportDate)} · realized performance only</p><h2>Portfolio summary</h2><table class="summary"><tbody>${summaryRows}</tbody></table><h2>Trade execution history</h2><table><thead><tr>${[0, 1, 2, 5, 6, 7, 8, 9].map((index) => `<th>${escapeReportHtml(historySheet.headers[index] ?? "")}</th>`).join("")}</tr></thead><tbody>${historyRows || `<tr><td colspan="8">No executions recorded</td></tr>`}</tbody></table><footer>Prices are based on recorded executions. No live market prices are included.</footer></body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
+  }
+
+  function downloadReport(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "trading-book-trades.csv";
+    link.download = filename;
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
   if (!authReady) return <LoadingScreen label="Preparing your trading book" />;
@@ -510,7 +566,7 @@ export function TradingBookApp() {
           {loading ? <LoadingScreen label="Loading your records" compact /> : (
             <>
               {screen === "overview" && <OverviewScreen summary={summary} trades={trades} onNavigate={setScreen} onAddTrade={() => setTradeDialogOpen(true)} />}
-              {screen === "trades" && <TradesScreen trades={filteredTrades} search={tradeSearch} setSearch={setTradeSearch} segmentFilter={segmentFilter} setSegmentFilter={setSegmentFilter} statusFilter={statusFilter} setStatusFilter={setStatusFilter} onEntry={addEntry} onExit={addExit} onDelete={deleteTrade} onEdit={updateTrade} onExport={exportTrades} />}
+              {screen === "trades" && <TradesScreen trades={filteredTrades} search={tradeSearch} setSearch={setTradeSearch} segmentFilter={segmentFilter} setSegmentFilter={setSegmentFilter} statusFilter={statusFilter} setStatusFilter={setStatusFilter} onEntry={addEntry} onExit={addExit} onDelete={deleteTrade} onEdit={updateTrade} onExportCSV={exportTrades} onExportExcel={() => void exportExcel()} onPrint={printStatement} />}
               {screen === "journal" && <JournalScreen journals={journals} trades={trades} onCreate={createJournal} onDelete={deleteJournal} />}
               {screen === "analytics" && <AnalyticsScreen summary={summary} trades={trades} />}
               {screen === "risk" && <RiskScreen trades={trades} settings={settings} onOpenCalculators={() => setScreen("calculators")} />}
@@ -761,11 +817,11 @@ function StatusBadge({ status }: { status: TradeRecord["status"] }) {
   return <Badge variant="outline" className={status === "closed" ? "border-border text-muted-foreground" : status === "partially_closed" ? "border-accent/40 text-accent" : "border-primary/40 text-primary"}>{label}</Badge>;
 }
 
-function TradesScreen({ trades, search, setSearch, segmentFilter, setSegmentFilter, statusFilter, setStatusFilter, onEntry, onExit, onDelete, onEdit, onExport }: {
+function TradesScreen({ trades, search, setSearch, segmentFilter, setSegmentFilter, statusFilter, setStatusFilter, onEntry, onExit, onDelete, onEdit, onExportCSV, onExportExcel, onPrint }: {
   trades: TradeRecord[]; search: string; setSearch: (value: string) => void; segmentFilter: string; setSegmentFilter: (value: string) => void; statusFilter: string; setStatusFilter: (value: string) => void;
-  onEntry: (id: string, values: Record<string, string>) => Promise<void>; onExit: (id: string, values: Record<string, string>) => Promise<void>; onDelete: (id: string) => Promise<void>; onEdit: (id: string, values: Record<string, string>) => Promise<void>; onExport: () => void;
+  onEntry: (id: string, values: Record<string, string>) => Promise<void>; onExit: (id: string, values: Record<string, string>) => Promise<void>; onDelete: (id: string) => Promise<void>; onEdit: (id: string, values: Record<string, string>) => Promise<void>; onExportCSV: () => void; onExportExcel: () => void; onPrint: () => void;
 }) {
-  return <div className="grid gap-6"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">EXECUTIONS & POSITIONS</p><h2 className="mt-2 text-2xl font-semibold">Trade book</h2><p className="mt-1 text-sm text-muted-foreground">Every entry and exit, kept in chronological order.</p></div><Button variant="outline" onClick={onExport}><Download size={16} />Export CSV</Button></div>
+  return <div className="grid gap-6"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">EXECUTIONS & POSITIONS</p><h2 className="mt-2 text-2xl font-semibold">Trade book</h2><p className="mt-1 text-sm text-muted-foreground">Every entry and exit, kept in chronological order.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={onExportCSV}><Download size={15} />CSV</Button><Button variant="outline" size="sm" onClick={onExportExcel}><FileSpreadsheet size={15} />Excel</Button><Button variant="outline" size="sm" onClick={onPrint}><Printer size={15} />PDF statement</Button></div></div>
     <div className="flex flex-wrap items-center gap-2"><label className="relative min-w-[210px] flex-1 sm:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search symbol, ID, strategy…" className="pl-9" /></label><FilterSelect value={segmentFilter} onChange={setSegmentFilter} options={[{ value: "all", label: "All segments" }, ...SEGMENTS]} /><FilterSelect value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "All status" }, { value: "open", label: "Open" }, { value: "partially_closed", label: "Partial" }, { value: "closed", label: "Closed" }]} /></div>
     <p className="text-xs text-muted-foreground">{trades.length} {trades.length === 1 ? "trade" : "trades"}</p>
     <TradeTable trades={trades} onEntry={onEntry} onExit={onExit} onDelete={onDelete} onEdit={onEdit} />
